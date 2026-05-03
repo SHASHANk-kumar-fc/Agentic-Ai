@@ -1,134 +1,210 @@
-# HackerRank Orchestrate
+# Support Agent
 
-Starter repository for the **HackerRank Orchestrate** 24-hour hackathon (May 1–2, 2026).
-
-Build a terminal-based AI agent that triages real support tickets across three product ecosystems; **HackerRank**, **Claude**, and **Visa** — using only the support corpus shipped in this repo.
-
-Read [`problem_statement.md`](./problem_statement.md) for the full task spec, input/output schema, and allowed values, and [`evalutation_criteria.md`](./evalutation_criteria.md) for how submissions are scored.
+An AI-powered support ticket agent that automatically classifies and responds to customer support queries using a company-specific knowledge base and GPT-4o mini.
 
 ---
 
-## Contents
+## How It Works
 
-1. [Repository layout](#repository-layout)
-2. [What you need to build](#what-you-need-to-build)
-3. [Where your code goes](#where-your-code-goes)
-4. [Quickstart](#quickstart)
-5. [Chat transcript logging](#chat-transcript-logging)
-6. [Submission](#submission)
-7. [Judge interview](#judge-interview)
-8. [Evaluation criteria](#evaluation-criteria)
+1. Loads support documentation from `data/<company>/` folders
+2. Builds a hybrid BM25 + FAISS search index per company
+3. For each ticket — retrieves relevant docs, classifies the request, and generates a clean plain-text response using GPT-4o mini
+4. Outputs `status`, `product_area`, `response`, `justification`, and `request_type`
 
 ---
 
-## Repository layout
+## Prerequisites
 
-```
-.
-├── AGENTS.md                       # Rules for AI coding tools + transcript logging
-├── problem_statement.md            # Full task description and I/O schema
-├── README.md                       # You are here
-├── code/                           # ← Build your agent here
-│   └── main.py                     #   Entry point (rename/extend as you like)
-├── data/                           # Local-only support corpus (no network needed)
-│   ├── hackerrank/                 #   HackerRank help center
-│   ├── claude/                     #   Claude Help Center export
-│   └── visa/                       #   Visa consumer + small-business support
-└── support_tickets/
-    ├── sample_support_tickets.csv  # Inputs + expected outputs (for development)
-    ├── support_tickets.csv         # Inputs only (run your agent on these)
-    └── output.csv                  # Write your agent's predictions here
-```
+- Python 3.10 or higher
+- An OpenAI API key (GPT-4o mini access)
 
 ---
 
-## What you need to build
+## Setup
 
-A terminal-based agent that, for each row in `support_tickets/support_tickets.csv`, produces:
-
-| Column         | Allowed values                                          |
-| -------------- | ------------------------------------------------------- |
-| `status`       | `replied`, `escalated`                                  |
-| `product_area` | most relevant support category / domain area            |
-| `response`     | user-facing answer grounded in the provided corpus      |
-| `justification`| concise explanation of the routing/answering decision   |
-| `request_type` | `product_issue`, `feature_request`, `bug`, `invalid`    |
-
-Hard requirements (from `problem_statement.md`):
-
-- Must be **terminal-based**.
-- Must use **only the provided support corpus** (no live web calls for ground-truth answers).
-- Must **escalate** high-risk, sensitive, or unsupported cases instead of guessing.
-- Must avoid hallucinated policies or unsupported claims.
-
-Beyond that you are free to bring your own approach — RAG, vector DBs, tool use, structured output, agent frameworks, classical ML, or anything else.
-
----
-
-## Where your code goes
-
-All of your work belongs in [`code/`](./code/). The repo ships with an empty `code/main.py` you can grow into your full agent — add more modules (`agent.py`, `retriever.py`, `classifier.py`, etc.) next to it as needed.
-
-Conventions:
-
-- Put a **README inside `code/`** describing how to install dependencies and run your agent.
-- Read secrets **from environment variables only** (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, …). Copy `.env.example` → `.env` (already gitignored) if you keep one. **Never hardcode keys.**
-- Be **deterministic** where possible. Seed any random sampling.
-- Write responses to `support_tickets/output.csv`.
-
----
-
-## Quickstart
-
-Clone this repository:
+### 1. Clone the repository
 
 ```bash
-git clone git@github.com:interviewstreet/hackerrank-orchestrate-may26.git
-cd hackerrank-orchestrate-may26
+git clone https://github.com/SHASHANk-kumar-fc/Agentic-Ai.git
+cd Agentic-Ai
 ```
 
-You are free to use any language or runtime. We recommend **Python**, **JavaScript**, or **TypeScript**.
+### 2. Create and activate a virtual environment
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
+On Windows:
+
+```
+venv\Scripts\activate
+```
+
+### 3. Install dependencies
+
+```bash
+python -m pip install -r code/requirements.txt
+```
+
+### 4. Add your OpenAI API key
+
+Create a `.env` file in the project root:
+
+```
+OPENAI_API_KEY=sk-your-key-here
+```
+
+### 5. Add your support documents
+
+Place `.md`, `.txt`, or `.rst` files under `data/<company>/`:
+
+```
+data/
+  claude/
+    privacy/
+      delete_conversation.md
+    billing/
+      refunds.md
+    api_errors.md
+```
+
+- Subfolder name becomes the `product_area` (e.g. `privacy`, `billing`)
+- Files in the root of `data/<company>/` get `product_area = "general"`
+
+### 6. Build indexes (run once, or after adding new documents)
+
+```bash
+python code/main.py --reindex
+```
 
 ---
 
-## Chat transcript logging
+## Running the Agent
 
-This repo ships with an `AGENTS.md` that any modern AI coding tool (Cursor, Claude Code, Codex, Gemini CLI, Copilot, etc.) will read. It instructs the tool to append every conversation turn to a single shared log file:
+### Process a CSV file (recommended for production)
 
-| Platform       | Path                                              |
-| -------------- | ------------------------------------------------- |
-| macOS / Linux  | `$HOME/hackerrank_orchestrate/log.txt`            |
-| Windows        | `%USERPROFILE%\hackerrank_orchestrate\log.txt`    |
+```bash
+python code/main.py --csv support_tickets/support_tickets.csv --output support_tickets/output.csv
+```
 
-You don't need to do anything to enable it — just use your AI tool normally. You'll upload this `log.txt` as your chat transcript at submission time.
+Input CSV must have these columns (case-insensitive):
+
+| Column    | Required | Description                                      |
+|-----------|----------|--------------------------------------------------|
+| `issue`   | Yes      | The support ticket body                          |
+| `company` | Yes      | Company name (must match a folder in `data/`)    |
+| `subject` | No       | Ticket subject line                              |
+
+Output CSV will include all original columns plus:
+
+| Column          | Description                                                    |
+|-----------------|----------------------------------------------------------------|
+| `Response`      | Generated support reply                                        |
+| `Product Area`  | Inferred product area                                          |
+| `Status`        | `Replied` or `Escalated`                                       |
+| `Request Type`  | `bug`, `feature_request`, `product_issue`, `social`, `invalid` |
+| `Justification` | Why the agent replied or escalated                             |
+
+### Single query
+
+```bash
+python code/main.py --query "{\"issue\": \"How do I delete a conversation?\", \"subject\": \"\", \"company\": \"claude\"}"
+```
+
+### From a JSON file
+
+```bash
+python code/main.py --input query.json
+```
+
+### Interactive mode
+
+```bash
+python code/main.py --interactive
+```
+
+Type a JSON query and press Enter. `Ctrl+C` to exit.
 
 ---
 
-## Submission
+## Project Structure
 
-Submit on the HackerRank Community Platform:
-<https://www.hackerrank.com/contests/hackerrank-orchestrate-may26/challenges/support-agent/submission>
-
-You will upload **three** files:
-
-1. **Code zip** — zip your `code/` directory and upload it. Exclude virtualenvs, `node_modules`, build artifacts, the `data/` corpus, and the `support_tickets/` CSVs.
-2. **Predictions CSV** — your agent's output for `support_tickets/support_tickets.csv` (i.e. the populated `output.csv`).
-3. **Chat transcript** — the `log.txt` from the path in [Chat transcript logging](#chat-transcript-logging).
+```
+Agentic-Ai/
+├── README.md
+├── code/
+│   ├── main.py          # CLI entrypoint (run from repo root)
+│   ├── requirements.txt
+│   ├── agent.py         # Orchestrator
+│   ├── models.py        # Pydantic models (Query, AgentResponse)
+│   ├── ingestion.py     # Document loading and chunking
+│   ├── indexer.py       # FAISS + BM25 index builder
+│   ├── retriever.py     # Hybrid retrieval with RRF fusion
+│   ├── classifier.py    # Request type and status classification
+│   ├── synthesizer.py   # GPT-4o mini response generation
+│   ├── rewriter.py      # Optional response / justification rewrite
+│   └── ARCHITECTURE.md
+├── data/
+│   └── <company>/
+│       └── <product_area>/  # Subfolder = product area
+├── support_tickets/     # Input CSVs and output.csv
+└── indexes/             # Auto-generated (gitignored; rebuild with --reindex)
+```
 
 ---
 
-## Judge interview
+## Running Tests
 
-After a successful submission, your AI Judge interview will happen within a few hours after the hackathon ends. It will stay open for the next 4 hours. 
+```bash
+pytest tests/
+```
 
-The AI Judge will have access to your submission and may ask about your approach, decisions, and how you used AI while building your solution. The interview will be 30 minutes long, and keeping your camera on is mandatory.
+With coverage:
 
-Results will be announced on May 15, 2026
+```bash
+pytest tests/ --cov=agent
+```
 
 ---
 
-## Evaluation criteria
+## When to Re-index
 
-Submissions are scored across four dimensions: agent design (your `code/`), the AI Judge interview, output accuracy on `support_tickets/output.csv`, and AI fluency from your chat transcript.
+Run `--reindex` again whenever you:
 
-See [`evalutation_criteria.md`](./evalutation_criteria.md) for the full rubric.
+- Add new documents to `data/`
+- Update existing documents
+- Add a new company folder
+
+```bash
+python code/main.py --reindex
+```
+
+---
+
+## Escalation Logic
+
+| Condition                    | Status    |
+|------------------------------|-----------|
+| Social message (e.g. "thank you") | Replied  |
+| Invalid/vague query (e.g. "hi")   | Replied  |
+| Unknown company              | Escalated |
+| No relevant docs found       | Escalated |
+| Low retrieval confidence     | Escalated |
+| Bug with low corpus coverage | Escalated |
+| Relevant docs found          | Replied   |
+
+---
+
+## Dependencies
+
+| Package                 | Purpose                          |
+|-------------------------|----------------------------------|
+| `openai`                | GPT-4o mini response generation  |
+| `sentence-transformers` | Text embeddings for FAISS        |
+| `faiss-cpu`             | Dense vector similarity search   |
+| `rank-bm25`             | Sparse keyword search            |
+| `pydantic`              | Input/output data validation     |
+| `python-dotenv`         | Load API key from `.env`         |
+| `numpy`                 | Embedding normalization          |
